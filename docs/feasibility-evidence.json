@@ -1,0 +1,153 @@
+{
+  "checked_date": "2026-12-01",
+  "verdict": "NOT_CLEARED_FOR_PROVISIONING",
+  "terraform_version": "1.7.5",
+  "provider_versions": {
+    "hashicorp/aws": "6.74.0",
+    "hashicorp/awscc": "1.111.0",
+    "oracle/oci": "9.15.0"
+  },
+  "provider_source_tree_shas": {
+    "awscc": "fbc910ba0ce2a1ade79b637a71c785e05319b0d2",
+    "oci": "2e05bde70bf6bcd4d0820384e6baa860e3625d35"
+  },
+  "checks": {
+    "provider_schema_export": "VERIFIED",
+    "standard_aws_resource_schemas": "VERIFIED",
+    "oci_first_candidate_validate": "VALID",
+    "aws_first_candidate_validate": "VALID",
+    "oci_create_waiter_accepts_pending_provider": "VERIFIED_FROM_SOURCE",
+    "oci_generated_activation_key_read_contract": "UNVERIFIED",
+    "aws_cloudcontrol_requested_phase_success": "UNVERIFIED",
+    "cross_provider_live_create_delete": "NOT_EXECUTED",
+    "free_tier_customer_eligibility": "UNVERIFIED"
+  },
+  "regional_discovery": {
+    "aws_environment_id": "mce-aws-oci-iad-prod",
+    "aws_environment_state": "available",
+    "aws_bandwidth": "500Mbps",
+    "oci_provider_service_id": "ocid1.providerservice.oc1.iad.aaaaaaaa4ytmdbcdea5ux4id43w5qnoxljxxg5pcksojrm53fxuzigus4toq",
+    "oci_provider_service_name": "OCI AWS Interconnect",
+    "oci_provider_service_type": "LAYER3",
+    "oci_bandwidth_shape": "500 Mbps",
+    "region_pair": [
+      {
+        "ociRegionName": "us-ashburn-1",
+        "providerRegionName": "us-east-1"
+      }
+    ],
+    "aws_existing_connections_in_environment": [],
+    "oci_circuit_inventory": "UNVERIFIED_EMPTY_QUERY_RESPONSE"
+  },
+  "operations_not_executed": [
+    "terraform plan",
+    "terraform apply",
+    "terraform import",
+    "terraform destroy",
+    "cloud create/update/delete",
+    "IAM changes"
+  ],
+  "local_artifacts": "artifacts/terraform-feasibility-20261201/",
+  "public_source_and_validation_hashes": {
+    "oci-9.15.0-circuit.go": {
+      "sha256": "b22573c6324cef7b7de3d683580b3700c580c1e5bb16399a4d9a70cfe98e2628",
+      "bytes": 32938
+    },
+    "awscc-1.111.0-waiter.go": {
+      "sha256": "eabb960ce7f549f26b6ae0fb3e41c2f3a4bfc7ccdb64c9ebd8a8ae574814c155",
+      "bytes": 2176
+    },
+    "oci-9.15.0-remote-regions-sdk.go": {
+      "sha256": "7880f9fa3e9712ccd3cd78807d50c0d6c1606a364ccfea37312c8e2a4a0cfede",
+      "bytes": 4609
+    },
+    "oci-9.15.0-service-key-test.go": {
+      "sha256": "692de88f288147c1f27d9094ecabd989cfec5e7137bd6a7a961dc49ba8bfee57",
+      "bytes": 2871
+    },
+    "oci-9.15.0-circuit-test.go": {
+      "sha256": "db5e39cdc43a87cc3150fafeb878a05b5b22f89d2dba8826d1208add125d6a3a",
+      "bytes": 57276
+    },
+    "oci-9.15.0-create-circuit-sdk.go": {
+      "sha256": "066f17e1ba2e00359ffb7c6d4406388b862ac0f25c19988f8eb8060087e54fec",
+      "bytes": 18269
+    },
+    "oci-9.15.0-key-response-sdk.go": {
+      "sha256": "191c8981911963a83e681dd80bb08403cbdce125325baf8ac03e6931575c6f07",
+      "bytes": 3583
+    },
+    "oci-9.15.0-service-key.md": {
+      "sha256": "03dc699ae263251cedf7fc0959892fa7d4cf578bd179c531e271410cef9fc77a",
+      "bytes": 2600
+    },
+    "awscc-1.111.0-resource.go": {
+      "sha256": "f2d2074a22f0805f8f7eb004521e68096c2395623ab3bbf7e7b469f3356426e4",
+      "bytes": 36762
+    },
+    "oci-first-validation.json": {
+      "sha256": "4cd9eddc4d07c5aff74dadb6b3544f98186f6705ac60e0d94d545fc42b45b9b6",
+      "bytes": 110
+    },
+    "oci-9.15.0-network-client.go": {
+      "sha256": "804306ba138ed21844bcc801e0c54cb4f3b2655d9cd24d7dae4076319e600803",
+      "bytes": 817149
+    },
+    "awscc-1.111.0-connection.go": {
+      "sha256": "016230c9cf579b7e2f360d832f1def7f517aa53fd2df8646e24dab872897d115",
+      "bytes": 20691
+    },
+    "oci-9.15.0-crud.go": {
+      "sha256": "9c43229bd0686ebb7febc00dd23c260aac6bd26187f3b8afb472b8482d2e770d",
+      "bytes": 67856
+    },
+    "oci-9.15.0-tree.json": {
+      "sha256": "c4cebf2926be2ba22dc4e52350726c17bf27325c5b758644afa7da5d1924e964",
+      "bytes": 12900337
+    },
+    "awscc-1.111.0-delete.go": {
+      "sha256": "4e9f5ac537df159f9810cc3eef875c7c08b594ae1b67a39c02d41836f942a80e",
+      "bytes": 1338
+    },
+    "oci-9.15.0-circuit.md": {
+      "sha256": "c5e80e3770fe0f5c09ea596856eeee1a988c1b47c6d0b2496afbe91edf7102c9",
+      "bytes": 23138
+    },
+    "oci-9.15.0-virtual-circuit-sdk.go": {
+      "sha256": "9e06c4e429b1a90b7377584988fa768091b1161d596f6c9660e2f67506604189",
+      "bytes": 34323
+    },
+    "aws-live-connection-schema.json": {
+      "sha256": "ddb3409330b83f23091a22810fbb68896972645dab982efd2778c960202c442a",
+      "bytes": 7871
+    },
+    "oci-9.15.0-service-sdk.go": {
+      "sha256": "a97a87984d026154cb322eda9213bb774b791b308be2001648b464fb7412b117",
+      "bytes": 25651
+    },
+    "awscc-1.111.0-tree.json": {
+      "sha256": "1c6702fdc22bee2d8182c477128ebb5e0808a54264e76069eb46f7813c7fde35",
+      "bytes": 8707909
+    },
+    "awscc-1.111.0-connection-schema.json": {
+      "sha256": "ddb3409330b83f23091a22810fbb68896972645dab982efd2778c960202c442a",
+      "bytes": 7871
+    },
+    "provider-schemas.json": {
+      "sha256": "05c8e5296a7a721bab88a1573ea2a54a4c8edf27d7cb11e45de5f64b0e06f4de",
+      "bytes": 41612988
+    },
+    "oci-9.15.0-service-key.go": {
+      "sha256": "2992fca2cfe89a38b960e08b7a7feac4ecbde0c74ec0d7eb3ea37248b691d940",
+      "bytes": 2827
+    },
+    "aws-first-validation.json": {
+      "sha256": "4cd9eddc4d07c5aff74dadb6b3544f98186f6705ac60e0d94d545fc42b45b9b6",
+      "bytes": 110
+    },
+    "awscc-1.111.0-state.go": {
+      "sha256": "26192fe2b404a8fd828804869a7af8cf982c12f5e8f2b3f04a9d58dad60a89d8",
+      "bytes": 786
+    }
+  }
+}

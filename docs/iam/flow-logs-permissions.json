@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["logs:DescribeLogGroups"],
+      "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["logs:DescribeLogStreams"],
+      "Resource": "arn:aws:logs:us-east-1:892954364430:log-group:/aws/vpc/oci-aws-interconnect-lab:*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:us-east-1:892954364430:log-group:/aws/vpc/oci-aws-interconnect-lab:log-stream:*"
+    }
+  ]
+}

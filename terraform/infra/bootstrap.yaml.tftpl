@@ -1,0 +1,18 @@
+#cloud-config
+write_files:
+  - path: /opt/interconnect/probe.py
+    permissions: '0644'
+    encoding: b64
+    content: ${probe_b64}
+  - path: /opt/interconnect/requirements.txt
+    permissions: '0644'
+    encoding: b64
+    content: ${requirements_b64}
+runcmd:
+  - |
+    set -eu
+    dnf install -y python3 python3-pip
+    python3 -m venv /opt/interconnect/venv
+    /opt/interconnect/venv/bin/pip install --require-hashes -r /opt/interconnect/requirements.txt
+    /opt/interconnect/venv/bin/python -c 'import boto3'
+    touch /opt/interconnect/bootstrap-complete

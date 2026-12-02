@@ -1,0 +1,22 @@
+cloud,principal,stage,permission_family_or_candidate_actions,evidence_method,limitation_or_manual_remediation
+AWS,provisioning,00,sts:GetCallerIdentity,Live caller identity,Compare account and principal to configured targets
+AWS,provisioning,00,iam:SimulatePrincipalPolicy;iam:GetContextKeysForPrincipalPolicy,Policy simulation with actual action resource and context,Optional simulation access is manually granted; simulation is not conclusive live authorization
+AWS,provisioning,10,EC2 VPC subnet route table VGW create/read/update/delete and tagging,Safe reads; documented dry-run where supported; action-specific simulation,Derive exact IAM action list from the pinned Terraform resources
+AWS,provisioning,10,Direct Connect gateway create/read/associate/update/delete,Reads and action-specific simulation,Check association and deletion as well as creation
+AWS,provisioning,10,Interconnect create/accept/read/update/delete and environment discovery,Reads and action-specific simulation,Verify exact service action names and Cloud Control downstream permissions from pinned provider
+AWS,provisioning,10,Cloud Control API operations used by awscc,Provider API inventory and simulation,Do not assume Cloud Control permission replaces downstream service permission
+AWS,provisioning,20,Lambda create/read/update/delete and tagging; CloudWatch Logs lifecycle,Reads and action-specific simulation,Scope to stable lab function and log-group names
+AWS,provisioning,20,EC2 interface endpoint security group ENI and flow-log lifecycle,Reads; documented dry-run; simulation,Include required delete and tag operations
+AWS,provisioning,20,iam:PassRole for Lambda execution and VPC flow-log roles,Scoped simulation with iam:PassedToService context,Operator grants access to supplied service roles manually
+AWS,Lambda execution role,20-30,logs:CreateLogStream;logs:PutLogEvents and Lambda service trust,Trust/policy read when allowed; actual invocation/log observation,Role is precreated by operator; Terraform owns the lab log group
+AWS,VPC flow-log delivery role,20-30,CloudWatch Logs delivery actions and VPC Flow Logs service trust,Trust/policy inspection and flow-log delivery status,Operator creates and grants role manually
+AWS,local test caller,30,sts:AssumeRole on AWS_TEST_ROLE_ARN,Actual short-lived role assumption,Requires caller permission and target role trust
+AWS,test role,30,lambda:InvokeFunction on exact lab function ARN,Private endpoint SDK invocation with nonce and response validation,No provisioning privileges; use temporary credentials only
+AWS,diagnostic principal,30,Read endpoint ENIs flow logs Lambda logs and Interconnect metrics,Read-only evidence queries,Report unavailable telemetry separately from connectivity result
+AWS,billing principal,60,ce:GetCostAndUsage and optional ce:GetDimensionValues;ce:GetTags,Small read-only cost query,Billing must be enabled and principal authorized; no rows do not prove zero charge
+OCI,API-key principal,00,Read permitted tenancy/compartment networking resources,Signed live read request,Do not confuse denied identity lookup with an invalid API key
+OCI,API-key principal,10,Manage lab VCN subnet route table internet gateway DRG attachments and virtual circuits,Targeted read probes; optional policy review; documented permission inventory,No universal effective-permissions dry-run; operator adds policies manually
+OCI,API-key principal,20,Manage instances boot volumes VNICs public addresses NSGs and related networking,Read probes and action-to-policy mapping,Scope to supplied compartment; no policy self-modification
+OCI,API-key principal,20,Inspect chosen image shape availability domain and compartment,Read-only discovery,Paid small compute is acceptable; verify regional capacity and shape/image compatibility
+OCI,diagnostic principal,30,Read virtual-circuit BGP state DRG routes and optional telemetry,Read-only status and monitoring queries,Unavailable metrics do not establish the actual packet path
+OCI,billing principal,60,Usage API summarized usage/cost access,oci usage-api usage-summary request-summarized-usages,Tenancy-level billing authorization may differ from compartment provisioning access

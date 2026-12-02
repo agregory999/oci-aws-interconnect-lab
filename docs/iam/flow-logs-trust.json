@@ -1,0 +1,12 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": {"Service": "vpc-flow-logs.amazonaws.com"},
+    "Action": "sts:AssumeRole",
+    "Condition": {
+      "StringEquals": {"aws:SourceAccount": "892954364430"},
+      "ArnLike": {"aws:SourceArn": "arn:aws:ec2:us-east-1:892954364430:vpc-flow-log/*"}
+    }
+  }]
+}
