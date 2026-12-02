@@ -41,10 +41,12 @@ def main():
     groups = n.run(aws + ['ec2', 'describe-security-groups', '--filters', 'Name=vpc-id,Values=' + net['aws_vpc_id']], env, json_result=True)['SecurityGroups']
     old_sg = baseline['resource_ids']['aws_security_group.endpoint']
     checks['endpoint_security_group_absent'] = not any(x['GroupId'] in old_sg for x in groups)
-    flow = n.run(aws + ['ec2', 'describe-flow-logs', '--filter', 'Name=resource-id,Values=' + net['aws_endpoint_subnet_id']], env, json_result=True)['FlowLogs']
-    checks['flow_log_absent'] = not any(x['FlowLogId'] == old['flow_log_id'] and x['FlowLogStatus'] != 'DELETED' for x in flow)
     logs = n.run(aws + ['logs', 'describe-log-groups', '--log-group-name-prefix', '/aws/', '--query', 'logGroups[].logGroupName'], env, json_result=True)
-    checks['log_groups_absent'] = old['flow_log_group'] not in logs and old['lambda_log_group'] not in logs
+    checks['lambda_log_group_absent'] = old['lambda_log_group'] not in logs
+    if old.get('monitoring_owner') != 'mon':
+        flow = n.run(aws + ['ec2', 'describe-flow-logs', '--filter', 'Name=resource-id,Values=' + net['aws_endpoint_subnet_id']], env, json_result=True)['FlowLogs']
+        checks['flow_log_absent'] = not any(x['FlowLogId'] == old['flow_log_id'] and x['FlowLogStatus'] != 'DELETED' for x in flow)
+        checks['flow_group_absent'] = old['flow_log_group'] not in logs
     query = {'compartmentId': v['oci_compartment_ocid'], 'availabilityDomain': baseline['availability_domain']}
     instances = raw_list(oci, env, 'instances', query)
     checks['probe_terminated'] = not any(x['id'] == old['instance_id'] and x['lifecycleState'] != 'TERMINATED' for x in instances)
@@ -55,13 +57,15 @@ def main():
     nsgs = raw_list(oci, env, 'networkSecurityGroups', {'compartmentId': v['oci_compartment_ocid'], 'vcnId': net['oci_vcn_id']})
     old_nsg = baseline['resource_ids']['oci_core_network_security_group.probe']
     checks['probe_nsg_absent'] = not any(x['id'] in old_nsg and x['lifecycleState'] != 'TERMINATED' for x in nsgs)
-    if old.get('oci_flow_log_group_id'):
+    if old.get('oci_flow_log_group_id') and old.get('monitoring_owner') != 'mon':
         loggroups = raw_list(oci, env, 'logGroups', {'compartmentId': v['oci_compartment_ocid']}, logging=True)
         checks['oci_flow_log_group_absent'] = not any(x['id'] == old['oci_flow_log_group_id'] for x in loggroups)
         # Deleting the group requires its contained service log to be deleted.
         checks['oci_flow_log_absent'] = checks['oci_flow_log_group_absent']
         filters = raw_list(oci, env, 'captureFilters', {'compartmentId': v['oci_compartment_ocid']})
         checks['oci_capture_filter_absent'] = not any(x['id'] == old['oci_capture_filter_id'] and x['lifecycleState'] != 'TERMINATED' for x in filters)
+    if baseline.get('mon_state_sha256'):
+        checks['monitoring_state_unchanged'] = n.digest(infra.ROOT / 'state/mon/terraform.tfstate') == baseline['mon_state_sha256']
     checks['infra_state_empty'] = not infra.owned()
     netpath = n.STATE / 'terraform.tfstate'
     checks['net_state_unchanged'] = netpath.exists() and hashlib.sha256(netpath.read_bytes()).hexdigest() == baseline['net_state_sha256']

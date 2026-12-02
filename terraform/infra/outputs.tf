@@ -12,12 +12,13 @@ output "infra" {
     private_ip            = oci_core_instance.probe.private_ip
     ssh_user              = "opc"
     lambda_log_group      = aws_cloudwatch_log_group.lambda.name
-    flow_log_group        = aws_cloudwatch_log_group.flow.name
-    flow_log_id           = aws_flow_log.endpoint_subnet.id
+    flow_log_group        = var.monitoring.aws_log_group
+    flow_log_id           = var.monitoring.aws_flow_log_id
     oci_probe_vnic_id     = local.probe_vnic_id
-    oci_flow_log_group_id = oci_logging_log_group.flow.id
-    oci_flow_log_id       = oci_logging_log.probe_flow.id
-    oci_capture_filter_id = oci_core_capture_filter.flow.id
+    oci_flow_log_group_id = var.monitoring.oci_log_group_id
+    oci_flow_log_id       = var.monitoring.oci_log_id
+    oci_capture_filter_id = var.monitoring.oci_capture_filter_id
+    monitoring_owner      = "mon"
     application_tested    = false
   }
 }

@@ -73,14 +73,14 @@ def require_ready(net, v):
 
 def inputs(v, c):
     keys = {'function_name': 'LAMBDA_FUNCTION_NAME', 'lambda_role_arn': 'AWS_LAMBDA_EXECUTION_ROLE_ARN',
-            'test_role_arn': 'AWS_TEST_ROLE_ARN', 'flow_log_role_arn': 'AWS_VPC_FLOW_LOG_ROLE_ARN',
+            'test_role_arn': 'AWS_TEST_ROLE_ARN',
             'availability_domain': 'OCI_AVAILABILITY_DOMAIN', 'image_ocid': 'OCI_IMAGE_OCID', 'probe_shape': 'OCI_PROBE_SHAPE'}
     result = {k: v[k] for k in ('lab_id', 'aws_region', 'aws_expected_account_id', 'oci_region', 'oci_tenancy_ocid',
                                 'oci_compartment_ocid', 'oci_profile', 'oci_auth', 'admin_source_cidr')}
     if any(not c.get(k) for k in (*keys.values(), 'SSH_PUBLIC_KEY_PATH')):
         raise n.Stop('Missing infrastructure configuration; see .env.example.')
     result.update({k: c[x] for k, x in keys.items()})
-    for key in ('lambda_role_arn', 'test_role_arn', 'flow_log_role_arn'):
+    for key in ('lambda_role_arn', 'test_role_arn'):
         if not re.fullmatch(r'arn:aws:iam::' + v['aws_expected_account_id'] + r':role/[\w+=,.@/-]+', result[key]):
             raise n.Stop('Use precreated roles in the expected AWS account.')
     bounds = {'log_retention_days': ('LOG_RETENTION_DAYS', 1, 30), 'lambda_memory_mb': ('LAMBDA_MEMORY_MB', 128, 512),
@@ -123,7 +123,7 @@ def fingerprint(destroy):
     files += [Path(__file__), Path(n.__file__), ROOT / 'scripts/lib/validate_access.py', ROOT / '.env',
               STACK / '.terraform.lock.hcl', STATE / 'inputs.json']
     if not destroy:
-        files.append(ROOT / 'state/net/terraform.tfstate')
+        files.extend([ROOT / 'state/net/terraform.tfstate', ROOT / 'state/mon/terraform.tfstate', ROOT / 'scripts/lib/monitoring.py'])
     return hashlib.sha256(''.join(str(p) + n.digest(p) for p in files).encode()).hexdigest()
 
 
@@ -145,6 +145,7 @@ def destroy_manifest():
     netpath = n.STATE / 'terraform.tfstate'
     return {'started_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
             'net_state_sha256': n.digest(netpath) if netpath.exists() else None, 'net_outputs': values['network'],
+            'mon_state_sha256': n.digest(ROOT / 'state/mon/terraform.tfstate') if (ROOT / 'state/mon/terraform.tfstate').exists() else None,
             'infra_outputs': state.get('outputs', {}).get('infra', {}).get('value', {}),
             'resource_ids': {k: [a['id'] for a in items] for k, items in resources.items()},
             'boot_volume_id': instance.get('boot_volume_id'),
@@ -192,7 +193,7 @@ def health(env, aws, oci):
                         env, json_result=True)['data']
         source = log.get('configuration', {}).get('source', {})
         checks['oci_flow_log_active'] = log.get('lifecycle-state') == 'ACTIVE' and log.get('is-enabled') is True
-        checks['oci_flow_log_scope'] = (source.get('resource') == outputs['oci_probe_vnic_id'] and source.get('category') == 'vnic'
+        checks['oci_flow_log_scope'] = (source.get('resource') == values['network']['oci_vcn_id'] and source.get('category') == 'vcn'
                                         and source.get('parameters', {}).get('capture_filter') == outputs['oci_capture_filter_id'])
         checks['oci_capture_filter_available'] = capture.get('lifecycle-state') == 'AVAILABLE'
     report = {'checked_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'checks': checks,
@@ -216,13 +217,15 @@ def prepare(v, c, env, aws, oci, applying=False):
         raise n.Stop('Network state is missing.')
     net = json.loads(netpath.read_text())['outputs']['network']['value']
     require_ready(net, v)
+    import monitoring
+    result['monitoring'] = monitoring.require_contract(net)
     live = n.read_aws_connection(aws, env, net['aws_interconnect_id'])
     if (live.get('state'), live.get('bandwidth'), live.get('billingTier')) != ('available', '500Mbps', 1):
         raise n.Stop('AWS connection is not live/500 Mbps/tier 1.')
     circuit = n.run(oci + ['network', 'virtual-circuit', 'get', '--virtual-circuit-id', net['oci_virtual_circuit_id']], env, json_result=True)['data']
     if (circuit.get('lifecycle-state'), circuit.get('bgp-session-state')) != ('PROVISIONED', 'UP'):
         raise n.Stop('OCI circuit is not provisioned with BGP UP.')
-    for key in ('lambda_role_arn', 'test_role_arn', 'flow_log_role_arn'):
+    for key in ('lambda_role_arn', 'test_role_arn'):
         n.run(aws + ['iam', 'get-role', '--role-name', result[key].split('/')[-1]], env, json_result=True)
     quota = n.run(aws + ['lambda', 'get-account-settings'], env, json_result=True)
     if result['lambda_concurrency'] == -1:
@@ -242,7 +245,7 @@ def prepare(v, c, env, aws, oci, applying=False):
     if any(x['name'] == result['function_name'] and owned().get(x['name']) != 'aws_lambda_function' for x in inventory):
         raise n.Stop('Same-name Lambda exists outside infra state.')
     groups = n.run(aws + ['logs', 'describe-log-groups', '--log-group-name-prefix', '/aws/', '--query', 'logGroups[].logGroupName'], env, json_result=True)
-    for group in ('/aws/lambda/' + result['function_name'], '/aws/vpc/' + v['lab_id']):
+    for group in ('/aws/lambda/' + result['function_name'],):
         if group in groups and group not in owned():
             raise n.Stop('An intended log group already exists outside infra state.')
     # Scope to the same AD as the planned instance. A regional list can fail

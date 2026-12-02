@@ -4,11 +4,32 @@ import base64
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
 import socket
+import statistics
 import sys
+import time
+
+
+def performance_summary(results, payload_bytes):
+    """Payload goodput includes both echo directions, excluding protocol overhead."""
+    def summarize(samples):
+        timings = sorted(x['round_trip_ms'] for x in samples)
+        seconds = sum(timings) / 1000
+        if not timings or seconds <= 0 or any(not math.isfinite(x) or x <= 0 for x in timings):
+            raise ValueError('Invalid invocation timing')
+        return {'count': len(samples), 'min_ms': min(timings), 'median_ms': statistics.median(timings),
+                'p95_ms': timings[math.ceil(0.95 * len(timings)) - 1], 'max_ms': max(timings),
+                'echo_payload_goodput_mbps': 2 * payload_bytes * len(samples) * 8 / seconds / 1_000_000}
+    report = {'payload_bytes_per_direction': payload_bytes, 'all_calls': summarize(results),
+              'timing_scope': 'SDK invoke through complete response read; includes retries, TLS, service and function time; excludes SSH and local setup.',
+              'goodput_scope': 'Raw payload bytes sent plus echoed, excluding base64/JSON/TLS/header overhead; not circuit bandwidth.'}
+    if len(results) > 1:
+        report['after_first_call'] = summarize(results[1:])
+    return report
 
 
 def validate_endpoint(host, expected_ips):
@@ -49,16 +70,22 @@ def main():
         for _ in range(args.count):
             payload = os.urandom(args.payload_bytes)
             event = {'nonce': secrets.token_hex(16), 'payload_b64': base64.b64encode(payload).decode()}
-            response = client.invoke(FunctionName=args.function_arn, InvocationType='RequestResponse', Payload=json.dumps(event).encode())
+            encoded_event = json.dumps(event).encode()
+            started = time.perf_counter()
+            response = client.invoke(FunctionName=args.function_arn, InvocationType='RequestResponse', Payload=encoded_event)
             with response['Payload'] as stream:
-                echoed = json.loads(stream.read(131072))
+                body = stream.read(131072)
+            elapsed_ms = (time.perf_counter() - started) * 1000
+            echoed = json.loads(body)
             if (response['StatusCode'] != 200 or response.get('FunctionError') or
                     any(echoed.get(k) != v for k, v in event.items()) or
                     echoed.get('sha256') != hashlib.sha256(payload).hexdigest() or
                     echoed.get('function_arn') != args.function_arn):
                 raise ValueError('Invocation response did not match the expected echo')
-            results.append({'nonce': event['nonce'], 'sha256': echoed['sha256'], 'request_id': echoed['request_id']})
+            results.append({'nonce': event['nonce'], 'sha256': echoed['sha256'], 'request_id': echoed['request_id'],
+                            'round_trip_ms': elapsed_ms})
         print(json.dumps({'status': 'ECHO_VERIFIED', 'resolved_private_ips': addresses, 'results': results,
+                          'performance': performance_summary(results, args.payload_bytes),
                           'flow_log_path_evidence': 'NOT_COLLECTED'}))
         return 0
     except (ValueError, KeyError, OSError, BotoCoreError, ClientError) as exc:

@@ -46,10 +46,6 @@ variable "test_role_arn" {
   type = string
 }
 
-variable "flow_log_role_arn" {
-  type = string
-}
-
 variable "availability_domain" {
   type = string
 }
@@ -93,3 +89,5 @@ variable "probe_memory_gbs" {
 variable "network" {
   type = any
 }
+
+variable "monitoring" { type = any }

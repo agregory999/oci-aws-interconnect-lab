@@ -1,4 +1,4 @@
-"""Find AWS/OCI flow records for a saved private-echo test; never create resources."""
+"""Find AWS/OCI flow records for a saved smoke or bandwidth test; never create resources."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
@@ -24,7 +24,7 @@ def timestamp(value):
 
 
 def context(report, expected):
-    if report.get('status') != 'ECHO_VERIFIED' or not report.get('flow_log_context'):
+    if report.get('status') not in ('ECHO_VERIFIED', 'BANDWIDTH_COMPLETED') or not report.get('flow_log_context'):
         raise infra.n.Stop('Run a fresh private echo test to record its flow-log identifiers and time window.')
     c = report['flow_log_context']
     if (c['aws_account_id'] != expected['aws_expected_account_id'] or c['aws_region'] != expected['aws_region']
@@ -40,7 +40,7 @@ def context(report, expected):
         if not re.fullmatch(r'eni-[a-f0-9]+', eni):
             raise ValueError('Invalid ENI')
     start, end = timestamp(report['test_started_utc']), timestamp(report['test_finished_utc'])
-    if not 0 <= (end - start).total_seconds() <= 600:
+    if not 0 <= (end - start).total_seconds() <= (3600 if report.get("status") == "BANDWIDTH_COMPLETED" else 600):
         raise ValueError('Invalid test interval')
     return c, start, end
 
@@ -50,6 +50,9 @@ def commands(c, start, end, aws, oci):
     high = end + dt.timedelta(seconds=120)
     # Address/port/interface filtering is finalized from parsed records so one
     # query can safely cover multiple endpoint IPs and both flow directions.
+    port = int(c.get('port', 443))
+    if port not in (443, 5201):
+        raise ValueError('Unexpected test port')
     aws_filter = json.dumps(c['oci_private_ip'])
     a = aws + ['logs', 'filter-log-events', '--log-group-name', c['aws_log_group'],
                '--start-time', str(int(low.timestamp() * 1000)), '--end-time', str(int(high.timestamp() * 1000)),
@@ -65,7 +68,7 @@ def commands(c, start, end, aws, oci):
             pairs.append(f"(data.sourceAddress = '{address}' and data.destinationAddress = '{c['oci_private_ip']}')")
         scope = '/'.join(c[k] for k in ('oci_compartment_id', 'oci_log_group_id', 'oci_log_id'))
         query = (f'search "{scope}" | where (' + ' or '.join(pairs) + ') and data.protocol = 6 '
-                 f'and (data.sourcePort = 443 or data.destinationPort = 443) '
+                 f'and (data.sourcePort = {port} or data.destinationPort = {port}) '
                  f'and data.startTime <= {int(high.timestamp())} and data.endTime >= {int(low.timestamp())} '
                  '| sort by datetime desc')
         # Search includes ingestion delay; capture-window fields above still
@@ -78,8 +81,8 @@ def commands(c, start, end, aws, oci):
 
 def matches(record, c, start, end):
     vm, endpoints = c['oci_private_ip'], c['endpoint_private_ips']
-    pair = ((record['source'] == vm and record['destination'] in endpoints and record['destination_port'] == 443)
-            or (record['destination'] == vm and record['source'] in endpoints and record['source_port'] == 443))
+    pair = ((record['source'] == vm and record['destination'] in endpoints and record['destination_port'] == c.get('port', 443))
+            or (record['destination'] == vm and record['source'] in endpoints and record['source_port'] == c.get('port', 443)))
     return (pair and record['protocol'] == 6 and record['start'] <= end.timestamp() + 120
             and record['end'] >= start.timestamp() - 120)
 
@@ -141,6 +144,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--test', type=Path, help='The exact private-echo JSON report to inspect.')
+    source.add_argument('--bandwidth-run', type=Path, help='Completed bandwidth run directory; query TCP 5201 within its window.')
+    parser.add_argument('--pair', type=int, default=1, help='Deployed pair in a saved bandwidth run (default 1).')
     source.add_argument('--latest', action='store_true', help='Inspect the newest private-echo report.')
     parser.add_argument('--cloud', choices=('aws', 'oci', 'both'), default='both')
     parser.add_argument('--wait', type=int, default=0, metavar='SECONDS', help='Bounded polling, 0–900 seconds; no repeated test invocations.')
@@ -155,7 +160,23 @@ def main():
         if not files:
             raise infra.n.Stop('No private-echo report; run 30_test_connectivity.sh first.')
         path = files[-1]
-    report = json.loads(path.read_text())
+    if args.bandwidth_run:
+        path = args.bandwidth_run / 'manifest.json'
+        saved = json.loads(path.read_text())
+        if saved.get('status') != 'COMPLETED' or not saved.get('monitoring'):
+            raise infra.n.Stop('Run a fresh completed bandwidth test after provisioning mon to save its flow-log context.')
+        pairs = [p for p in saved['pairs'] if p['pair'] == args.pair]
+        if len(pairs) != 1:
+            raise ValueError('Requested bandwidth pair absent')
+        pair, mon, net = pairs[0], saved['monitoring'], saved['network']
+        report = {'status': 'BANDWIDTH_COMPLETED', 'test_started_utc': saved['started_utc'], 'test_finished_utc': saved['finished_utc'],
+                  'flow_log_context': {'aws_account_id': net['aws_account_id'], 'aws_region': net['aws_region'],
+                    'oci_region': net['oci_region'], 'oci_compartment_id': net['oci_compartment_ocid'],
+                    'aws_log_group': mon['aws_log_group'], 'oci_log_group_id': mon['oci_log_group_id'], 'oci_log_id': mon['oci_log_id'],
+                    'endpoint_private_ips': [pair['aws_private_ip']], 'endpoint_eni_ids': [pair['aws_eni_id']],
+                    'oci_private_ip': pair['oci_private_ip'], 'oci_probe_vnic_id': pair['oci_vnic_id'], 'port': 5201}}
+    else:
+        report = json.loads(path.read_text())
     v, env, aws, oci = infra.n.load_configuration()
     c, start, end = context(report, v)
     selected = ('aws', 'oci') if args.cloud == 'both' else (args.cloud,)
@@ -188,7 +209,7 @@ def main():
         output = {'checked_utc': dt.datetime.now(UTC).isoformat(), 'test_report': str(path.resolve()),
                   'status': status, 'records': results, 'shared_accepted_tuples': common,
                   'scope': 'Matching endpoint interfaces, addresses, TCP ports and capture-time window; aggregated flows cannot identify a unique Lambda nonce/request ID.'}
-        evidence = path.with_name(path.stem + '-flows-' + args.cloud + '.json')
+        evidence = path.with_name(path.stem + (f'-pair{args.pair}' if args.bandwidth_run else '') + '-flows-' + args.cloud + '.json')
         evidence.write_text(json.dumps(output, indent=2) + '\n')
         if counts != last or complete:
             print('Accepted records:', json.dumps(counts), flush=True)
@@ -199,7 +220,7 @@ def main():
                     print(f"{cloud.upper()}: {record['source']}:{record['source_port']} -> {record['destination']}:{record['destination_port']} TCP {record['action']} {record['status']}", flush=True)
             print(status + '; evidence: ' + str(evidence), flush=True)
             if not complete:
-                print('Logs may still be batching, delayed or skipped. Rerun this lookup; it does not invoke Lambda again.', flush=True)
+                print('Logs may still be batching, delayed or skipped. Rerun this lookup; it generates no test traffic.', flush=True)
             return 0 if complete else 9
         time.sleep(min(30, max(0, deadline - time.monotonic())))
 

@@ -274,6 +274,13 @@ def assert_no_overlap(network, inventories, owned):
             raise Stop('Requested CIDR overlaps a network outside this Terraform state; refusing adoption.')
 
 
+def require_test_stacks_absent():
+    for stack in ('infra', 'bandwidth', 'mon'):
+        path = ROOT / 'state' / stack / 'terraform.tfstate'
+        if path.exists() and any(r.get('mode') == 'managed' and r.get('instances') for r in json.loads(path.read_text()).get('resources', [])):
+            raise Stop('Test stack ' + stack + ' still owns resources; delete smoke, bandwidth and monitoring before networking.')
+
+
 def preflight(variables, env, aws, oci, destroy=False):
     identity = run(aws + ['sts', 'get-caller-identity'], env, json_result=True)
     if identity.get('Account') != variables['aws_expected_account_id'] or str(identity.get('Arn', '')).endswith(':root'):
@@ -299,10 +306,7 @@ def preflight(variables, env, aws, oci, destroy=False):
     if owned and not marker.exists():
         raise Stop('Network state exists without its identity marker; establish ownership before continuing.')
     if destroy:
-        infra = ROOT / 'state/infra'
-        for path in infra.glob('*.tfstate'):
-            if any(r.get('mode') == 'managed' and r.get('instances') for r in json.loads(path.read_text()).get('resources', [])):
-                raise Stop('Infrastructure state still owns resources; delete infra before networking.')
+        require_test_stacks_absent()
         return target
     vpcs = run(aws + ['ec2', 'describe-vpcs'], env, json_result=True)['Vpcs']
     assert_no_overlap(ipaddress.ip_network(variables['aws_vpc_cidr']), [
@@ -493,6 +497,8 @@ def main():
         except BlockingIOError:
             raise Stop('Another network operation is running.') from None
         phase = select_phase(args.phase, args.remove_oci_proposal, args.destroy, args.remove_interconnect)
+        if args.remove_oci_proposal or args.remove_interconnect:
+            require_test_stacks_absent()
         variables, env, aws, oci = load_configuration()
         variables['net_phase'] = phase
         target = preflight(variables, env, aws, oci, args.destroy)
