@@ -21,6 +21,10 @@ data "oci_core_virtual_circuit_bandwidth_shapes" "interconnect" {
 }
 
 resource "oci_core_virtual_circuit" "aws" {
+  # The service-owned circuit attachment keeps this table in use until the
+  # circuit is deleted; removing attachment management does not remove it.
+  depends_on = [oci_core_drg_route_table.from_interconnect]
+
   count                  = local.has_oci_proposal ? 1 : 0
   compartment_id         = var.oci_compartment_ocid
   type                   = "PRIVATE"
