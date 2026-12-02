@@ -20,10 +20,6 @@ resource "aws_cloudwatch_log_group" "lambda" {
   name              = "/aws/lambda/${var.function_name}"
   retention_in_days = var.log_retention_days
 }
-resource "aws_cloudwatch_log_group" "flow" {
-  name              = "/aws/vpc/${var.lab_id}"
-  retention_in_days = var.log_retention_days
-}
 resource "aws_lambda_function" "echo" {
   function_name                  = var.function_name
   role                           = var.lambda_role_arn
@@ -66,14 +62,6 @@ resource "aws_vpc_endpoint" "lambda" {
     Effect    = "Allow", Principal = "*", Action = "lambda:InvokeFunction", Resource = aws_lambda_function.echo.arn,
     Condition = { ArnEquals = { "aws:PrincipalArn" = var.test_role_arn } }
   }] })
-}
-resource "aws_flow_log" "endpoint_subnet" {
-  iam_role_arn             = var.flow_log_role_arn
-  log_destination          = aws_cloudwatch_log_group.flow.arn
-  log_destination_type     = "cloud-watch-logs"
-  traffic_type             = "ALL"
-  subnet_id                = local.net.aws_endpoint_subnet_id
-  max_aggregation_interval = 60
 }
 resource "oci_core_network_security_group" "probe" {
   compartment_id = var.oci_compartment_ocid

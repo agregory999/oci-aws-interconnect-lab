@@ -30,10 +30,10 @@ def ssh_command(config, outputs, interactive=False):
 def trusted_host_required(host):
     path = infra.STATE / 'known_hosts'
     if not path.is_file():
-        raise infra.n.Stop('First verify the VM host key and log in using --show-login. See docs/VM_TEST.md.')
+        raise infra.n.Stop('First verify the VM host key and log in using --show-login. See docs/RUNBOOK.md.')
     result = subprocess.run(['ssh-keygen', '-F', host, '-f', str(path)], capture_output=True, text=True, timeout=10)
     if result.returncode:
-        raise infra.n.Stop('No saved host key for this VM address; verify it using docs/VM_TEST.md first.')
+        raise infra.n.Stop('No saved host key for this VM address; verify it using docs/RUNBOOK.md first.')
 
 
 def invoke_remote(ssh, remote, credentials, env, timeout):
@@ -42,7 +42,18 @@ def invoke_remote(ssh, remote, credentials, env, timeout):
     if any(credentials[k] in result.stdout + result.stderr for k in ('AccessKeyId', 'SecretAccessKey', 'SessionToken')):
         raise infra.n.Stop('Credential-bearing output was withheld.')
     if result.returncode:
-        raise infra.n.Stop('SSH/private invocation failed; no credentials or raw remote errors were logged. Check bootstrap, routing, endpoint policy and test-role access.')
+        # The probe emits only a category. Treat all remote text as untrusted:
+        # never forward a traceback, SDK message or arbitrary JSON value.
+        allowed = {'ValueError', 'KeyError', 'OSError', 'ClientError', 'EndpointConnectionError',
+                   'ConnectTimeoutError', 'ReadTimeoutError', 'gaierror', 'SSLError', 'ParamValidationError'}
+        category = 'SSH_TRANSPORT_ERROR' if result.returncode == 255 else 'UNCLASSIFIED_REMOTE_FAILURE'
+        try:
+            diagnostic = json.loads(result.stderr)
+            if isinstance(diagnostic, dict) and diagnostic.get('status') == 'FAILED' and diagnostic.get('category') in allowed:
+                category = diagnostic['category']
+        except (ValueError, TypeError):
+            pass
+        raise infra.n.Stop('SSH/private invocation failed (' + category + '). No credentials or raw remote errors were logged. Check bootstrap, routing, endpoint policy and test-role access.')
     return json.loads(result.stdout)
 
 
@@ -53,6 +64,7 @@ def main():
     mode.add_argument('--show-login', action='store_true', help='Print the current SSH login command; no cloud calls.')
     mode.add_argument('--check-bootstrap', action='store_true', help='Check cloud-init and pinned SDK through trusted SSH.')
     parser.add_argument('--count', type=int)
+    parser.add_argument('--payload-bytes', type=int, help='Override TEST_PAYLOAD_BYTES (1–65536 raw bytes per direction).')
     args = parser.parse_args()
     c = infra.config()
     outputs = json.loads((infra.STATE / 'terraform.tfstate').read_text())['outputs']['infra']['value']
@@ -75,7 +87,7 @@ def main():
     net = json.loads((n.STATE / 'terraform.tfstate').read_text())['outputs']['network']['value']
     infra.require_ready(net, v)
     count = args.count if args.count is not None else int(c['TEST_REQUEST_COUNT'])
-    size = int(c['TEST_PAYLOAD_BYTES'])
+    size = args.payload_bytes if args.payload_bytes is not None else int(c['TEST_PAYLOAD_BYTES'])
     if not 1 <= count <= 100 or not 1 <= size <= 65536:
         raise n.Stop('Test size outside the bounded demo range.')
     endpoint = n.run(aws + ['ec2', 'describe-vpc-endpoints', '--vpc-endpoint-ids', outputs['endpoint_id']], env, json_result=True)['VpcEndpoints'][0]
@@ -116,6 +128,10 @@ def main():
     path = infra.ROOT / 'artifacts' / (datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-private-echo.json')
     path.write_text(json.dumps(report, indent=2) + '\n'); path.chmod(0o600)
     print(f'Verified {count} private-endpoint echo responses. Report: {path}')
+    if report.get('performance'):
+        metrics = report['performance']['all_calls']
+        print(f'Application round trip: median {metrics["median_ms"]:.2f} ms; p95 {metrics["p95_ms"]:.2f} ms; '
+              f'echo payload goodput {metrics["echo_payload_goodput_mbps"]:.3f} Mbps (not circuit bandwidth).')
     print('Show matching flow records: ./scripts/31_show_flow_logs.sh --test ' + str(path) + ' --cloud both')
     return 0
 

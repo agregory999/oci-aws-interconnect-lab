@@ -28,6 +28,19 @@ class ConnectivityGuards(unittest.TestCase):
                     c.invoke_remote(['ssh'], ['probe'], credentials, {}, 30)
                 self.assertNotIn('TEMP_', str(caught.exception))
 
+    def test_safe_probe_category_is_reported_but_arbitrary_remote_text_is_not(self):
+        credentials = {'AccessKeyId': 'TEMP_KEY', 'SecretAccessKey': 'TEMP_SECRET', 'SessionToken': 'TEMP_TOKEN'}
+        for diagnostic, expected in [({'status': 'FAILED', 'category': 'ConnectTimeoutError'}, 'ConnectTimeoutError'),
+                                      ({'status': 'FAILED', 'category': 'untrusted-detail'}, 'UNCLASSIFIED_REMOTE_FAILURE')]:
+            with patch.object(c.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', json.dumps(diagnostic))):
+                with self.assertRaisesRegex(c.infra.n.Stop, expected) as caught:
+                    c.invoke_remote(['ssh'], ['probe'], credentials, {}, 30)
+                self.assertNotIn('untrusted-detail', str(caught.exception))
+        with patch.object(c.subprocess, 'run', return_value=subprocess.CompletedProcess([], 255, '', 'raw private error')):
+            with self.assertRaisesRegex(c.infra.n.Stop, 'SSH_TRANSPORT_ERROR') as caught:
+                c.invoke_remote(['ssh'], ['probe'], credentials, {}, 30)
+            self.assertNotIn('raw private error', str(caught.exception))
+
     def test_automated_ssh_requires_saved_identity_and_disables_forwarding(self):
         with tempfile.TemporaryDirectory() as folder:
             key = Path(folder) / 'private'

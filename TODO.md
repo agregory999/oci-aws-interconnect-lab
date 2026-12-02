@@ -1,0 +1,12 @@
+# Remaining work
+
+These items are proposals, not implemented features or required steps in the runbook.
+
+- [ ] **OCI custom FastConnect dashboard in mon.** Verify a Terraform resource with create/read/update/delete ownership and OCI Monitoring widgets. Checked December 2, 2026: both the official Terraform Registry and Oracle GitHub releases report **9.15.0** (published November 25) as latest, matching our pin. Its installed schema exposes no Console Dashboard/Group resources; a provider upgrade is not currently available to add them. Its Management Dashboard import belongs to another API and is not a verified replacement. Do not use CLI/local-exec creation with untracked cleanup. Desired one-minute panels: BitRateSent/Received, derived utilization against 500 Mbps (unclipped), ConnectionState, PacketsError/Discarded. Check home-region requirements and delivery independently.
+- [ ] **Verify new VCN-wide OCI flow delivery.** Apply mon, run fresh smoke and bandwidth tests, then query each saved window. Record delivered accepted tuples or actual errors in observations. The earlier VNIC-only attempt delivered no verified records; VCN scope/100% selection is a new test, not a proven fix.
+- [ ] **Repeat the controlled bandwidth comparison and capture OCI charts.** Use the fixed unpaced and paced profiles in the runbook, record both new artifact directories and loaded RTT where useful, then add screenshots to observations. Do not relabel representative prior runs as controlled repeats.
+- [ ] **Automate ICMP RTT flow correlation.** Logging captures ICMP; the helper currently correlates TCP 443/5201 only.
+- [ ] **Finish the starter access validator.** Its access-matrix rows remain unverified; integrate stage-appropriate role simulations, quotas and permission evidence without claiming simulations prove live service authorization.
+- [ ] **Replace broad demo AWS access with a reviewed least-privilege policy.** Derive it from actual pinned resources and verified API inventory, including mon. IAM remains manually supplied.
+- [ ] **Extend cost reporting if needed.** OCI usage reporting, automatic lifecycle-window selection and literal SKU/CUR queries are not implemented. Reported AWS costs remain delayed/account-wide.
+- [ ] **Automate full-net live absence verification.** Workload/mon teardown have dedicated checks; net still requires saved-ID inventory checks in addition to empty state.

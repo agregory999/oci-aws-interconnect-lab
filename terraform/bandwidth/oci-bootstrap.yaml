@@ -1,0 +1,17 @@
+#cloud-config
+write_files:
+  - path: /opt/interconnect-bandwidth/sample.py
+    permissions: '0644'
+    encoding: b64
+    content: ${sample_b64}
+  - path: /opt/interconnect-bandwidth/client.py
+    permissions: '0644'
+    encoding: b64
+    content: ${client_b64}
+runcmd:
+  - |
+    set -eu
+    mkdir -p /opt/interconnect-bandwidth
+    dnf install -y iperf3 sysstat python3
+    iperf3 --version > /opt/interconnect-bandwidth/iperf-version.txt
+    touch /opt/interconnect-bandwidth/bootstrap-complete
