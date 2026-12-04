@@ -12,12 +12,22 @@ import infra
 def raw_list(oci, env, resource, query, logging=False):
     n = infra.n
     base = 'https://logging.us-ashburn-1.oci.oraclecloud.com/20200531/' if logging else 'https://iaas.us-ashburn-1.oraclecloud.com/20160918/'
-    uri = base + resource + '?' + n.urlencode(query)
-    response = n.run(oci + ['raw-request', '--http-method', 'GET', '--target-uri', uri], env, json_result=True)
-    if (str(response.get('status', '')).split(' ')[0] != '200' or not isinstance(response.get('data'), list)
-            or response.get('headers', {}).get('opc-next-page')):
-        raise n.Stop('Complete live OCI inventory unavailable; cannot confirm absence.')
-    return response['data']
+    params = dict(query)
+    items, seen_pages = [], set()
+    for _ in range(100):
+        uri = base + resource + '?' + n.urlencode(params)
+        response = n.run(oci + ['raw-request', '--http-method', 'GET', '--target-uri', uri], env, json_result=True)
+        if str(response.get('status', '')).split(' ')[0] != '200' or not isinstance(response.get('data'), list):
+            raise n.Stop('Complete live OCI inventory unavailable; cannot confirm absence.')
+        items.extend(response['data'])
+        page = response.get('headers', {}).get('opc-next-page')
+        if not page:
+            return items
+        if page in seen_pages:
+            raise n.Stop('OCI inventory pagination repeated; cannot confirm absence.')
+        seen_pages.add(page)
+        params['page'] = page
+    raise n.Stop('OCI inventory exceeded the pagination bound; cannot confirm absence.')
 
 
 def main():
