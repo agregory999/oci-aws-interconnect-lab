@@ -19,3 +19,5 @@ Follow the runbook in order. When net is already ready, start with monitoring; r
 | Try unpaced ramps or diagnose a failure | [Variations and troubleshooting](docs/RUNBOOK.md#optional-test-variations-and-troubleshooting) |
 
 [Representative observations and screenshots](docs/OBSERVATIONS.md) preserve measured results and their limits. [TODO.md](TODO.md) holds unimplemented work, including the OCI custom dashboard. Run artifacts, credentials and local state are ignored by Git. Apply commands stream progress and retain logs; review each saved plan before applying it.
+
+![OCI and AWS side by side](docs/images/SidebySide_OCI_AWS.png)
